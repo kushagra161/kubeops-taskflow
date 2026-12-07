@@ -55,7 +55,7 @@ def create_app(config=None):
         user = User.query.filter_by(email=data.get("email", "").lower()).first()
         if not user or not check_password_hash(user.password_hash, data.get("password", "")):
             return jsonify(error="invalid credentials"), 401
-        exp = dt.datetime.now(dt.timezone.utc) + dt.timedelta(minutes=app.config["JWT_TTL_MIN"])
+        exp = dt.datetime.now(dt.UTC) + dt.timedelta(minutes=app.config["JWT_TTL_MIN"])
         token = jwt.encode({"sub": str(user.id), "email": user.email, "exp": exp},
                            app.config["JWT_SECRET"], algorithm="HS256")
         return jsonify(access_token=token, token_type="Bearer")
