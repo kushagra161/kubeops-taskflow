@@ -1,11 +1,13 @@
 """Auth microservice: user signup/login, issues JWT tokens consumed by other services."""
 import datetime as dt
 import os
+import time
 
 import jwt
 from flask import Flask, jsonify, request
 from flask_sqlalchemy import SQLAlchemy
 from prometheus_flask_exporter import PrometheusMetrics
+from sqlalchemy.exc import OperationalError
 from werkzeug.security import check_password_hash, generate_password_hash
 
 db = SQLAlchemy()
@@ -31,7 +33,14 @@ def create_app(config=None):
         PrometheusMetrics(app, group_by="endpoint")
 
     with app.app_context():
-        db.create_all()
+        for attempt in range(30):  # wait for the database (e.g. Postgres pod still starting)
+            try:
+                db.create_all()
+                break
+            except OperationalError:
+                if attempt == 29:
+                    raise
+                time.sleep(2)
 
     @app.get("/healthz")
     def health():

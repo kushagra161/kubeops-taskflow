@@ -1,12 +1,13 @@
 """Task microservice: CRUD on tasks, protected by JWT issued by auth-service."""
 import functools
 import os
+import time
 
 import jwt
 from flask import Flask, g, jsonify, request
 from flask_sqlalchemy import SQLAlchemy
 from prometheus_flask_exporter import PrometheusMetrics
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import OperationalError, SQLAlchemyError
 
 db = SQLAlchemy()
 VALID_STATUS = {"todo", "in_progress", "done"}
@@ -36,7 +37,14 @@ def create_app(config=None):
         metrics.info("task_service_info", "Task service", version=os.getenv("APP_VERSION", "dev"))
 
     with app.app_context():
-        db.create_all()
+        for attempt in range(30):  # wait for the database (e.g. Postgres pod still starting)
+            try:
+                db.create_all()
+                break
+            except OperationalError:
+                if attempt == 29:
+                    raise
+                time.sleep(2)
 
     def auth_required(fn):
         @functools.wraps(fn)

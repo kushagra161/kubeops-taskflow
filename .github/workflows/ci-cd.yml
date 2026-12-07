@@ -57,15 +57,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: helm/kind-action@v1
+      - name: Build images and load them into kind
+        run: |
+          docker build -t ghcr.io/kushagra161/taskflow-auth-service:ci services/auth-service
+          docker build -t ghcr.io/kushagra161/taskflow-task-service:ci services/task-service
+          kind load docker-image ghcr.io/kushagra161/taskflow-auth-service:ci --name chart-testing
+          kind load docker-image ghcr.io/kushagra161/taskflow-task-service:ci --name chart-testing
       - name: Deploy to ephemeral kind cluster
         run: |
-          OWNER=${{ github.repository_owner }}
-          cd k8s/overlays/prod && kustomize edit set image \
-            ghcr.io/kushagra161/taskflow-auth-service=ghcr.io/$OWNER/taskflow-auth-service:${{ github.sha }} \
-            ghcr.io/kushagra161/taskflow-task-service=ghcr.io/$OWNER/taskflow-task-service:${{ github.sha }}
+          cd k8s/overlays/prod
+          kustomize edit set image ghcr.io/kushagra161/taskflow-auth-service:ci ghcr.io/kushagra161/taskflow-task-service:ci
           kubectl apply -k .
-          kubectl -n taskflow rollout status deploy/auth --timeout=180s
-          kubectl -n taskflow rollout status deploy/tasks --timeout=180s
+          kubectl -n taskflow rollout status statefulset/postgres --timeout=180s
+          kubectl -n taskflow rollout status deploy/auth --timeout=240s
+          kubectl -n taskflow rollout status deploy/tasks --timeout=240s
+      - name: Debug on failure
+        if: failure()
+        run: |
+          kubectl -n taskflow get pods -o wide
+          kubectl -n taskflow describe pods | tail -60
+          kubectl -n taskflow logs deploy/auth --tail=50 || true
       - name: Smoke test
         run: |
           kubectl -n taskflow port-forward svc/auth 8081:80 &
