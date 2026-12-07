@@ -1,5 +1,9 @@
 # KubeOps TaskFlow — Cloud-Native Microservices on Kubernetes
 
+
+![kubeops](docs/1_kubeops.png)
+![kubeops_pipeline](docs/5_kubeops_pipeline.png)
+
 A production-style DevOps project: two Python microservices (auth + tasks) packaged as hardened Docker images, deployed to Kubernetes with autoscaling, zero-downtime rollouts, network policies and full Prometheus/Grafana observability, shipped by a GitHub Actions CI/CD pipeline with vulnerability scanning.
 
 ```
