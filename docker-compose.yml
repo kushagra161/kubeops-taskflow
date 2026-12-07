@@ -7,7 +7,7 @@ services:
   auth:
     build: ./services/auth-service
     environment: &env
-      DATABASE_URL: postgresql://taskflow:taskflow@postgres:5432/taskflow
+      DATABASE_URL: postgresql+psycopg://taskflow:taskflow@postgres:5432/taskflow
       JWT_SECRET: local-dev-secret
     ports: ["5001:5001"]
     depends_on: {postgres: {condition: service_healthy}}

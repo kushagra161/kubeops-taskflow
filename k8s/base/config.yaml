@@ -12,4 +12,4 @@ type: Opaque
 stringData:
   JWT_SECRET: change-me-in-prod
   POSTGRES_PASSWORD: taskflow
-  DATABASE_URL: postgresql://taskflow:taskflow@postgres:5432/taskflow
+  DATABASE_URL: postgresql+psycopg://taskflow:taskflow@postgres:5432/taskflow
