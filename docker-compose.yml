@@ -1,0 +1,30 @@
+# Local dev stack: both services + Postgres + Prometheus + Grafana
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment: {POSTGRES_USER: taskflow, POSTGRES_PASSWORD: taskflow, POSTGRES_DB: taskflow}
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U taskflow"], interval: 5s, retries: 10}
+  auth:
+    build: ./services/auth-service
+    environment: &env
+      DATABASE_URL: postgresql://taskflow:taskflow@postgres:5432/taskflow
+      JWT_SECRET: local-dev-secret
+    ports: ["5001:5001"]
+    depends_on: {postgres: {condition: service_healthy}}
+  tasks:
+    build: ./services/task-service
+    environment: *env
+    ports: ["5002:5002"]
+    depends_on: {postgres: {condition: service_healthy}}
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    volumes: ["./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro", "./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro"]
+    ports: ["9090:9090"]
+  grafana:
+    image: grafana/grafana:11.1.0
+    ports: ["3000:3000"]
+    environment: {GF_SECURITY_ADMIN_PASSWORD: admin}
+    volumes:
+      - ./monitoring/grafana-datasource.yml:/etc/grafana/provisioning/datasources/ds.yml:ro
+      - ./monitoring/grafana-dashboard-provider.yml:/etc/grafana/provisioning/dashboards/provider.yml:ro
+      - ./monitoring/dashboard.json:/var/lib/grafana/dashboards/taskflow.json:ro

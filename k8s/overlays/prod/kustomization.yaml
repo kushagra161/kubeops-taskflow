@@ -1,0 +1,10 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: [../../base]
+images:
+  - {name: ghcr.io/kushagra161/taskflow-auth-service, newTag: latest}
+  - {name: ghcr.io/kushagra161/taskflow-task-service, newTag: latest}
+patches:
+  - target: {kind: HorizontalPodAutoscaler}
+    patch: |-
+      - {op: replace, path: /spec/minReplicas, value: 3}

@@ -1,0 +1,45 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: auth, labels: {app: auth}}
+spec:
+  replicas: 2
+  strategy: {type: RollingUpdate, rollingUpdate: {maxSurge: 1, maxUnavailable: 0}}  # zero-downtime deploys
+  selector: {matchLabels: {app: auth}}
+  template:
+    metadata:
+      labels: {app: auth}
+      annotations: {prometheus.io/scrape: "true", prometheus.io/port: "5001", prometheus.io/path: /metrics}
+    spec:
+      securityContext: {runAsNonRoot: true, runAsUser: 10001}
+      containers:
+        - name: auth
+          image: ghcr.io/kushagra161/taskflow-auth-service:latest
+          ports: [{containerPort: 5001}]
+          envFrom: [{configMapRef: {name: taskflow-config}}, {secretRef: {name: taskflow-secrets}}]
+          readinessProbe: {httpGet: {path: /healthz, port: 5001}, initialDelaySeconds: 5, periodSeconds: 5}
+          livenessProbe: {httpGet: {path: /healthz, port: 5001}, initialDelaySeconds: 15, periodSeconds: 10}
+          resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {cpu: 500m, memory: 256Mi}}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true}
+          volumeMounts: [{name: tmp, mountPath: /tmp}]
+      volumes: [{name: tmp, emptyDir: {}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: auth}
+spec: {selector: {app: auth}, ports: [{port: 80, targetPort: 5001}]}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: {name: auth}
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: auth}
+  minReplicas: 2
+  maxReplicas: 10
+  metrics:
+    - type: Resource
+      resource: {name: cpu, target: {type: Utilization, averageUtilization: 70}}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: {name: auth}
+spec: {minAvailable: 1, selector: {matchLabels: {app: auth}}}

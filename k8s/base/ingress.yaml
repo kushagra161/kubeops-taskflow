@@ -1,0 +1,13 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: taskflow
+  annotations: {nginx.ingress.kubernetes.io/limit-rps: "20"}
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: taskflow.local
+      http:
+        paths:
+          - {path: /auth, pathType: Prefix, backend: {service: {name: auth, port: {number: 80}}}}
+          - {path: /tasks, pathType: Prefix, backend: {service: {name: tasks, port: {number: 80}}}}

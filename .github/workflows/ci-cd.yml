@@ -1,0 +1,73 @@
+name: CI/CD
+on:
+  push: {branches: [main]}
+  pull_request:
+
+permissions: {contents: read, packages: write}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -r services/task-service/requirements.txt pytest ruff
+      - run: ruff check services tests
+      - run: pytest -q
+
+  build-scan-push:
+    needs: test
+    runs-on: ubuntu-latest
+    strategy: {matrix: {service: [auth-service, task-service]}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build image
+        uses: docker/build-push-action@v6
+        with:
+          context: services/${{ matrix.service }}
+          load: true
+          tags: ghcr.io/${{ github.repository_owner }}/taskflow-${{ matrix.service }}:${{ github.sha }}
+      - name: Trivy vulnerability scan (fail on CRITICAL)
+        uses: aquasecurity/trivy-action@0.24.0
+        with:
+          image-ref: ghcr.io/${{ github.repository_owner }}/taskflow-${{ matrix.service }}:${{ github.sha }}
+          severity: CRITICAL
+          exit-code: "1"
+          ignore-unfixed: true
+      - name: Log in to GHCR
+        if: github.ref == 'refs/heads/main'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push image
+        if: github.ref == 'refs/heads/main'
+        run: |
+          IMG=ghcr.io/${{ github.repository_owner }}/taskflow-${{ matrix.service }}
+          docker tag $IMG:${{ github.sha }} $IMG:latest
+          docker push $IMG:${{ github.sha }} && docker push $IMG:latest
+
+  deploy-smoke-test:
+    needs: build-scan-push
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: helm/kind-action@v1
+      - name: Deploy to ephemeral kind cluster
+        run: |
+          OWNER=${{ github.repository_owner }}
+          cd k8s/overlays/prod && kustomize edit set image \
+            ghcr.io/kushagra161/taskflow-auth-service=ghcr.io/$OWNER/taskflow-auth-service:${{ github.sha }} \
+            ghcr.io/kushagra161/taskflow-task-service=ghcr.io/$OWNER/taskflow-task-service:${{ github.sha }}
+          kubectl apply -k .
+          kubectl -n taskflow rollout status deploy/auth --timeout=180s
+          kubectl -n taskflow rollout status deploy/tasks --timeout=180s
+      - name: Smoke test
+        run: |
+          kubectl -n taskflow port-forward svc/auth 8081:80 &
+          sleep 5
+          curl -fsS localhost:8081/healthz

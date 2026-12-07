@@ -1,0 +1,6 @@
+flask==3.1.*
+flask-sqlalchemy==3.1.*
+psycopg2-binary==2.9.*
+pyjwt==2.*
+prometheus-flask-exporter==0.23.*
+gunicorn==23.*
